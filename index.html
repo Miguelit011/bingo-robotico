@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bingo Robótico</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: alegre y grande, para proyectar en una pizarra digital ante niños de 5 a 10 años
+   IDEA: un bombo de feria de juguete, con bolas que llevan dibujos en vez de números
+   PICTURE: el bombo girando a la izquierda y la bola que sale, enorme, a la derecha
+   COLOUR and TYPE: azul cobalto dominante, amarillo sol de apoyo, coral de acento; Baloo 2 redondeada
+   LAYOUT: escenario azul a todo el ancho, debajo el tablero de bolas y el comprobador de cartones */
+:root{color-scheme:light dark;--bg:light-dark(#f3f5ff,#0a1030);--ink:light-dark(#141a3a,#eef1ff);--soft:light-dark(#5a6286,#a9b2dc);--card:light-dark(#fff,#151e4a);--line:light-dark(#dde2f5,#26306a);--stage:light-dark(#2448d8,#1b36a6);--sun:#ffc93c;--coral:#ff5a5f;--mint:#3ddc97}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "Baloo 2",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{margin:0;line-height:1.05;text-wrap:balance}
+button{font:inherit;cursor:pointer;border:0;border-radius:999px;min-height:48px;padding:6px 22px;font-weight:700}
+button:focus-visible,input:focus-visible{outline:4px solid var(--sun);outline-offset:3px}
+.band{padding:clamp(18px,3vw,40px) max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.stage{background:var(--stage);color:#fff;padding-top:14px}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;justify-content:space-between}
+.top h1{font-size:clamp(30px,4vw,46px);font-weight:800;display:flex;align-items:center;gap:10px}
+.top h1 svg{width:1.3em;height:1.3em;flex:none}
+.tools{display:flex;flex-wrap:wrap;gap:8px}
+.chip{background:rgba(255,255,255,.14);color:#fff;font-size:16px;padding:6px 16px}
+.chip[aria-pressed=false]{opacity:.55;text-decoration:line-through}
+.play{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:clamp(16px,3vw,40px);align-items:center;margin-top:10px}
+.drum{position:relative;aspect-ratio:440/420;width:100%;max-height:62vh;margin:0 auto}
+.drum svg{width:100%;height:100%;display:block}
+.out{display:grid;justify-items:center;text-align:center;gap:6px}
+.big{width:min(400px,78%);aspect-ratio:1;border-radius:50%;background:var(--ring,#fff);display:grid;place-items:center;box-shadow:0 18px 0 rgba(0,0,0,.18),inset 0 -14px 0 rgba(0,0,0,.12);position:relative}
+.big .face{width:80%;aspect-ratio:1;border-radius:50%;background:#fff;display:grid;place-items:center}
+.big .face svg{width:72%;height:72%}
+.big .n{position:absolute;top:4%;right:2%;background:var(--sun);color:#141a3a;font-weight:800;border-radius:999px;padding:2px 14px;font-size:20px;box-shadow:0 4px 0 rgba(0,0,0,.2)}
+.big.pop{animation:pop .6s cubic-bezier(.2,1.6,.4,1)}
+@keyframes pop{0%{transform:scale(.2) rotate(-40deg);opacity:0}100%{transform:none;opacity:1}}
+.name{font-size:clamp(38px,5.5vw,64px);font-weight:800;line-height:1;margin-top:14px}
+.tip{font-size:clamp(17px,1.8vw,22px);opacity:.9;max-width:30ch;min-height:2.6em}
+.wait .face{background:rgba(255,255,255,.9)}
+.go{background:var(--sun);color:#141a3a;font-size:clamp(24px,3vw,32px);font-weight:800;padding:10px 40px;min-height:68px;box-shadow:0 8px 0 #c99412;margin-top:10px;transition:transform .1s}
+.go:active{transform:translateY(5px);box-shadow:0 3px 0 #c99412}
+.go:disabled{opacity:.6;cursor:default}
+.hint{font-size:14px;opacity:.75}
+@media(max-width:700px){.play{grid-template-columns:1fr}.drum{max-height:none;width:min(100%,420px)}}
+</style>
+<header class="band stage">
+  <div class="wrap">
+    <div class="top">
+      <h1><svg id="logo" viewBox="0 0 100 100" aria-hidden="true"></svg>Bingo Robótico</h1>
+      <div class="tools">
+        <button class="chip" id="tVoice" aria-pressed="true">Voz</button>
+        <button class="chip" id="tSound" aria-pressed="true">Sonidos</button>
+        <button class="chip" id="tFull">Pantalla completa</button>
+      </div>
+    </div>
+    <div class="play">
+      <div class="drum"><svg id="drum" viewBox="0 0 440 420" role="img" aria-label="Bombo con bolas"></svg></div>
+      <div class="out" aria-live="polite">
+        <div class="big wait" id="big"><div class="face" id="face"><svg viewBox="0 0 100 100"><text x="50" y="66" text-anchor="middle" font-size="52" font-weight="800" fill="#2448d8" font-family="Baloo 2,sans-serif">?</text></svg></div></div>
+        <div class="name" id="name">¿Preparados?</div>
+        <div class="tip" id="tip">Pulsa el botón amarillo para girar el bombo.</div>
+        <button class="go" id="go">¡Girar el bombo!</button>
+        <div class="hint">También con la barra espaciadora</div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<style>
+.board h2{font-size:clamp(26px,3vw,34px)}
+.bh{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;justify-content:space-between;margin-bottom:16px}
+.count{font-size:20px;color:var(--soft)}
+.count b{color:var(--ink);font-size:26px}
+.acts{display:flex;flex-wrap:wrap;gap:8px}
+.ghost{background:var(--card);color:var(--ink);border:2px solid var(--line)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:10px}
+.cell{background:var(--card);border:2px solid var(--line);border-radius:18px;padding:8px 6px 6px;text-align:center;position:relative;transition:opacity .3s,transform .3s}
+.cell svg{width:62%;aspect-ratio:1;display:block;margin:0 auto}
+.cell span{display:block;font-weight:700;font-size:15px;line-height:1.15;min-height:2.3em;display:grid;place-items:center}
+.cell.off{opacity:.3;filter:grayscale(1)}
+.cell.on{border-color:var(--mint)}
+.cell .o{position:absolute;top:-8px;left:-6px;background:var(--mint);color:#0b2a1d;font-weight:800;font-size:14px;border-radius:999px;min-width:28px;padding:0 7px;line-height:26px}
+.cell.last{border-color:var(--coral);box-shadow:0 0 0 4px color-mix(in srgb,var(--coral) 35%,transparent);transform:scale(1.04)}
+.cell.last .o{background:var(--coral);color:#fff}
+.confirm{display:none;align-items:center;gap:10px;flex-wrap:wrap;background:var(--card);border:2px solid var(--coral);border-radius:16px;padding:8px 14px;margin-bottom:14px}
+.confirm.show{display:flex}
+.yes{background:var(--coral);color:#fff}
+</style>
+<section class="band board">
+  <div class="wrap">
+    <div class="bh">
+      <h2>Bolas que han salido</h2>
+      <div class="count" id="count"></div>
+      <div class="acts">
+        <button class="ghost" id="undo">↶ Deshacer última</button>
+        <button class="ghost" id="reset">Nueva partida</button>
+      </div>
+    </div>
+    <div class="confirm" id="confirm" role="alertdialog" aria-label="Confirmar nueva partida">
+      <b>¿Empezar una partida nueva? Todas las bolas vuelven al bombo.</b>
+      <button class="yes" id="yes">Sí, empezar</button><button class="ghost" id="no">No</button>
+    </div>
+    <div class="grid" id="grid"></div>
+  </div>
+</section>
+
+<style>
+.check{background:light-dark(#fff3cf,#1d1a0c);border-top:6px solid var(--sun)}
+.check h2{font-size:clamp(26px,3vw,34px);margin-bottom:6px}
+.check p{margin:0 0 14px;max-width:70ch;color:var(--soft)}
+.form{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin-bottom:18px}
+.form label{display:grid;gap:2px;font-weight:700}
+.form input{font:inherit;font-size:24px;font-weight:800;width:120px;min-height:52px;border-radius:14px;border:2px solid var(--line);padding:4px 12px;background:var(--card);color:var(--ink)}
+.seg{display:flex;background:var(--card);border:2px solid var(--line);border-radius:999px;padding:3px}
+.seg button{background:none;color:var(--ink);min-height:44px}
+.seg button[aria-pressed=true]{background:var(--stage);color:#fff}
+.res{display:grid;grid-template-columns:minmax(0,440px) minmax(0,1fr);gap:24px;align-items:start}
+.card{background:#fff;border:5px solid var(--stage);border-radius:22px;padding:12px;width:100%}
+.card h3{color:#2448d8;font-size:22px;margin:0 0 8px;text-align:center}
+.cg{display:grid;gap:6px}
+.cc{border:2px solid #dde2f5;border-radius:12px;aspect-ratio:1;display:grid;place-items:center;position:relative;padding:4px;color:#141a3a}
+.cc svg{width:66%;height:auto}
+.cc small{font-weight:700;font-size:12px;line-height:1;text-align:center}
+.cc.hit::after{content:"";position:absolute;inset:6%;border-radius:50%;background:color-mix(in srgb,var(--mint) 30%,transparent);border:4px solid #19a86a}
+.verdict{font-size:clamp(28px,3.4vw,44px);font-weight:800;line-height:1.05}
+.verdict.win{color:#19a86a}
+.miss{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.miss span{background:var(--card);border:2px solid var(--line);border-radius:999px;padding:2px 12px;font-weight:700}
+@media(max-width:700px){.res{grid-template-columns:1fr}}
+</style>
+<section class="band check">
+  <div class="wrap">
+    <h2>Comprobar un cartón</h2>
+    <p>Cuando alguien cante «¡Bingo!», escribe el número de su cartón y mira qué casillas han salido. Funciona con los cartones del PDF: 30 pequeños (3×3) y 30 grandes (4×4).</p>
+    <form class="form" id="form">
+      <label>Nº de cartón<input id="num" type="number" min="1" max="30" value="1" inputmode="numeric"></label>
+      <div class="seg" role="group" aria-label="Tamaño de cartón">
+        <button type="button" data-s="3" aria-pressed="true">Pequeño 3×3</button>
+        <button type="button" data-s="4" aria-pressed="false">Grande 4×4</button>
+      </div>
+      <button class="go" style="margin:0;min-height:52px;font-size:22px;box-shadow:0 5px 0 #c99412" type="submit">Comprobar</button>
+    </form>
+    <div class="res" id="res"></div>
+  </div>
+</section>
+
+<script src="bingo.js"></script>
+<script>
+{
+const {ICONS, wrap, makeCards} = window.BINGO;
+const $ = id => document.getElementById(id);
+const byId = Object.fromEntries(ICONS.map(i => [i.id, i]));
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const CARDS = {3: makeCards(30, 3), 4: makeCards(30, 4)};
+
+/* ---- estado ---- */
+let st = {drawn: [], voice: true, sound: true, tip: true};
+try { const s = JSON.parse(localStorage.getItem('bingo-robotico-v1')); if (s && Array.isArray(s.drawn)) st = {...st, ...s, drawn: s.drawn.filter(id => byId[id])}; } catch (e) {}
+const save = () => { try { localStorage.setItem('bingo-robotico-v1', JSON.stringify(st)); } catch (e) {} };
+
+$('logo').innerHTML = wrap(ICONS[0]).replace(/^<svg[^>]*>|<\/svg>$/g, '');
+
+/* ---- bombo ---- */
+const CX = 210, CY = 200, RD = 150, BR = 21;
+const drum = $('drum');
+const sym = ICONS.map(i => `<symbol id="s-${i.id}" viewBox="0 0 100 100"><g stroke="#1b1f3b" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">${i.svg}</g></symbol>`).join('');
+let wires = '';
+for (let k = 0; k < 6; k++) wires += `<line x1="${CX}" y1="${CY - RD}" x2="${CX}" y2="${CY + RD}" transform="rotate(${k * 30} ${CX} ${CY})"/>`;
+drum.innerHTML = `<defs>${sym}<radialGradient id="glass" cx=".35" cy=".3"><stop offset="0" stop-color="#fff" stop-opacity=".35"/><stop offset="1" stop-color="#fff" stop-opacity=".06"/></radialGradient></defs>
+<g stroke="#ffc93c" stroke-width="12" stroke-linecap="round"><path d="M160 330L120 408M260 330l40 78"/></g>
+<rect x="96" y="402" width="228" height="14" rx="7" fill="#ffc93c"/>
+<path d="M186 345h48l26 34h-100z" fill="#ff5a5f" stroke="#141a3a" stroke-width="4" stroke-linejoin="round"/>
+<circle cx="${CX}" cy="${CY}" r="${RD + 6}" fill="rgba(10,20,80,.35)"/>
+<g id="balls"></g>
+<circle cx="${CX}" cy="${CY}" r="${RD + 6}" fill="url(#glass)"/>
+<g id="cage" stroke="rgba(255,255,255,.4)" stroke-width="3">${wires}<circle cx="${CX}" cy="${CY}" r="${RD + 6}" fill="none" stroke="#ffc93c" stroke-width="12"/></g>
+<circle cx="${CX}" cy="${CY}" r="14" fill="#ffc93c" stroke="#141a3a" stroke-width="4"/>
+<path d="M${CX + RD + 12} ${CY}h24" stroke="#ffc93c" stroke-width="10" stroke-linecap="round"/>
+<g id="crank"><path d="M${CX + RD + 36} ${CY}v-34" stroke="#141a3a" stroke-width="12" stroke-linecap="round"/><path d="M${CX + RD + 36} ${CY}v-34" stroke="#ff5a5f" stroke-width="6" stroke-linecap="round"/><circle cx="${CX + RD + 36}" cy="${CY - 34}" r="9" fill="#ff5a5f" stroke="#141a3a" stroke-width="4"/></g>
+<circle cx="${CX + RD + 36}" cy="${CY}" r="9" fill="#ffc93c" stroke="#141a3a" stroke-width="4"/>`;
+const ballsG = $('balls'), cage = $('cage'), crank = $('crank');
+
+const ballSvg = i => `<circle r="${BR}" fill="${i.c}" stroke="#141a3a" stroke-width="3"/><circle r="${BR - 5}" fill="#fff"/><use href="#s-${i.id}" x="-13" y="-13" width="26" height="26"/>`;
+let balls = [];
+function fillDrum() {
+  ballsG.innerHTML = '';
+  balls = ICONS.filter(i => !st.drawn.includes(i.id)).map((i, n) => {
+    const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    g.innerHTML = ballSvg(i); ballsG.appendChild(g);
+    const a = n * 2.4, r = 20 + (n % 6) * 18;
+    return {id: i.id, g, x: CX + Math.cos(a) * r, y: CY + 40 + Math.sin(a) * r * .5, vx: 0, vy: 0};
+  });
+  wake();
+}
+
+let spinning = false, ang = 0, raf = 0, calm = 0;
+function step() {
+  const lim = RD - BR - 4;
+  for (const b of balls) {
+    b.vy += .45;
+    if (spinning) {
+      const dx = b.x - CX, dy = b.y - CY, d = Math.hypot(dx, dy) || 1;
+      b.vx += (-dy / d) * .9 + (Math.random() - .5) * 2.2;
+      b.vy += (dx / d) * .9 + (Math.random() - .5) * 2.2;
+    }
+    b.vx *= .985; b.vy *= .985;
+    b.x += b.vx; b.y += b.vy;
+    const dx = b.x - CX, dy = b.y - CY, d = Math.hypot(dx, dy);
+    if (d > lim) {
+      const nx = dx / d, ny = dy / d;
+      b.x = CX + nx * lim; b.y = CY + ny * lim;
+      const vn = b.vx * nx + b.vy * ny;
+      if (vn > 0) { b.vx -= 1.6 * vn * nx; b.vy -= 1.6 * vn * ny; }
+      if (spinning) { b.vx += -ny * 1.2; b.vy += nx * 1.2; } else { b.vx *= .9; b.vy *= .9; }
+    }
+  }
+  for (let k = 0; k < 2; k++) for (let i = 0; i < balls.length; i++) for (let j = i + 1; j < balls.length; j++) {
+    const a = balls[i], b = balls[j], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || .01, m = BR * 2;
+    if (d < m) {
+      const o = (m - d) / 2, nx = dx / d, ny = dy / d;
+      a.x -= nx * o; a.y -= ny * o; b.x += nx * o; b.y += ny * o;
+      const rv = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
+      if (rv < 0) { a.vx += rv * nx * .5; a.vy += rv * ny * .5; b.vx -= rv * nx * .5; b.vy -= rv * ny * .5; }
+    }
+  }
+  let mx = 0;
+  for (const b of balls) { b.g.setAttribute('transform', `translate(${b.x.toFixed(1)} ${b.y.toFixed(1)})`); mx = Math.max(mx, Math.abs(b.vx) + Math.abs(b.vy)); }
+  if (spinning) { ang += 9; cage.setAttribute('transform', `rotate(${ang} ${CX} ${CY})`); crank.setAttribute('transform', `rotate(${ang * 1.5} ${CX + RD + 36} ${CY})`); }
+  calm = (!spinning && mx < .6) ? calm + 1 : 0;
+  raf = calm > 50 ? 0 : requestAnimationFrame(step);
+}
+function wake() { calm = 0; if (!raf) raf = requestAnimationFrame(step); }
+
+/* ---- sonido y voz ---- */
+let ac = null;
+const audio = () => { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); } catch (e) { ac = null; } return ac; };
+function tick(t, f) { const o = ac.createOscillator(), g = ac.createGain(); o.type = 'triangle'; o.frequency.value = f; g.gain.setValueAtTime(.12, t); g.gain.exponentialRampToValueAtTime(.001, t + .06); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + .07); }
+function rattle(ms) { if (!st.sound || !audio()) return; const t0 = ac.currentTime; for (let k = 0; k < ms / 70; k++) tick(t0 + k * .07 + Math.random() * .03, 500 + Math.random() * 700); }
+function ding() { if (!st.sound || !audio()) return; const t = ac.currentTime; [660, 880, 1320].forEach((f, k) => { const o = ac.createOscillator(), g = ac.createGain(); o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(.0001, t + k * .09); g.gain.exponentialRampToValueAtTime(.2, t + k * .09 + .02); g.gain.exponentialRampToValueAtTime(.001, t + k * .09 + .5); o.connect(g).connect(ac.destination); o.start(t + k * .09); o.stop(t + k * .09 + .55); }); }
+function say(text) {
+  try {
+    if (!st.voice || !('speechSynthesis' in window)) return;
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text); u.lang = 'es-ES'; u.rate = .9; u.pitch = 1.1;
+    const v = speechSynthesis.getVoices().find(v => /^es(-ES)?/i.test(v.lang)); if (v) u.voice = v;
+    speechSynthesis.speak(u);
+  } catch (e) {}
+}
+
+/* ---- mostrar bola ---- */
+function show(id, animate) {
+  const big = $('big');
+  if (!id) {
+    big.className = 'big wait'; big.style.removeProperty('--ring');
+    $('face').innerHTML = `<svg viewBox="0 0 100 100"><text x="50" y="66" text-anchor="middle" font-size="52" font-weight="800" fill="#2448d8" font-family="Baloo 2,sans-serif">?</text></svg>`;
+    $('name').textContent = '¿Preparados?'; $('tip').textContent = 'Pulsa el botón amarillo para girar el bombo.';
+    return;
+  }
+  const i = byId[id];
+  big.style.setProperty('--ring', i.c);
+  $('face').innerHTML = wrap(i) + `<span class="n">Bola ${st.drawn.indexOf(id) + 1}</span>`;
+  big.className = 'big'; if (animate) { void big.offsetWidth; big.className = 'big pop'; }
+  $('name').textContent = i.name;
+  $('tip').textContent = '';
+}
+
+function renderBoard() {
+  const last = st.drawn[st.drawn.length - 1];
+  $('grid').innerHTML = ICONS.map(i => {
+    const k = st.drawn.indexOf(i.id);
+    return `<div class="cell ${k < 0 ? 'off' : 'on'}${i.id === last ? ' last' : ''}">${k >= 0 ? `<span class="o">${k + 1}</span>` : ''}${wrap(i)}<span>${esc(i.name)}</span></div>`;
+  }).join('');
+  $('count').innerHTML = `Han salido <b>${st.drawn.length}</b> de ${ICONS.length}`;
+  $('go').textContent = st.drawn.length >= ICONS.length ? '¡No quedan bolas!' : '¡Girar el bombo!';
+  $('undo').disabled = !st.drawn.length;
+  check();
+}
+
+/* ---- girar ---- */
+function draw() {
+  if (spinning || !balls.length) return;
+  spinning = true; $('go').disabled = true; wake();
+  const ms = reduce ? 300 : 2200;
+  rattle(ms);
+  setTimeout(() => {
+    spinning = false;
+    const pick = balls[Math.floor((crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * balls.length)];
+    const sx = pick.x, sy = pick.y, ex = CX, ey = 352, t0 = performance.now(), dur = reduce ? 1 : 450;
+    balls = balls.filter(b => b !== pick);
+    const fly = now => {
+      const p = Math.min(1, (now - t0) / dur), e = p * p;
+      pick.g.setAttribute('transform', `translate(${sx + (ex - sx) * e} ${sy + (ey - sy) * e}) scale(${1 + p * .4})`);
+      if (p < 1) return requestAnimationFrame(fly);
+      pick.g.remove();
+      st.drawn.push(pick.id); save();
+      show(pick.id, true); renderBoard(); ding();
+      say(byId[pick.id].name);
+      $('go').disabled = false;
+    };
+    requestAnimationFrame(fly);
+  }, ms);
+}
+$('go').onclick = draw;
+document.addEventListener('keydown', e => {
+  if ((e.code === 'Space' || e.code === 'Enter') && !e.target.closest('input,button,form')) { e.preventDefault(); draw(); }
+});
+
+$('undo').onclick = () => {
+  if (spinning || !st.drawn.length) return;
+  st.drawn.pop(); save(); fillDrum(); renderBoard(); show(st.drawn[st.drawn.length - 1], false);
+};
+$('reset').onclick = () => $('confirm').classList.add('show');
+$('no').onclick = () => $('confirm').classList.remove('show');
+$('yes').onclick = () => {
+  $('confirm').classList.remove('show'); if (spinning) return;
+  st.drawn = []; save(); fillDrum(); renderBoard(); show(null); try { speechSynthesis.cancel(); } catch (e) {}
+};
+
+/* ---- interruptores ---- */
+const toggle = (btn, key) => {
+  const b = $(btn); b.setAttribute('aria-pressed', st[key]);
+  b.onclick = () => { st[key] = !st[key]; b.setAttribute('aria-pressed', st[key]); save(); if (key === 'voice' && !st.voice) try { speechSynthesis.cancel(); } catch (e) {} };
+};
+toggle('tVoice', 'voice'); toggle('tSound', 'sound');
+$('tFull').onclick = () => {
+  try {
+    const p = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+    if (p && p.catch) p.catch(() => { $('tFull').textContent = 'No disponible aquí'; });
+  } catch (e) { $('tFull').textContent = 'No disponible aquí'; }
+};
+
+/* ---- comprobar cartón ---- */
+let size = 3;
+document.querySelectorAll('.seg button').forEach(b => b.onclick = () => {
+  size = +b.dataset.s;
+  document.querySelectorAll('.seg button').forEach(x => x.setAttribute('aria-pressed', x === b));
+  check();
+});
+function check() {
+  const n = Math.max(1, Math.min(30, parseInt($('num').value, 10) || 1));
+  $('num').value = n;
+  const card = CARDS[size][n - 1].map(k => ICONS[k]);
+  const hit = card.map(i => st.drawn.includes(i.id));
+  const lines = [];
+  for (let r = 0; r < size; r++) if (hit.slice(r * size, r * size + size).every(Boolean)) lines.push(r + 1);
+  const missing = card.filter((_, k) => !hit[k]);
+  const verdict = !missing.length ? `<div class="verdict win">¡BINGO! Han salido las ${card.length}.</div>`
+    : `<div class="verdict">Le falta${missing.length > 1 ? 'n' : ''} ${missing.length}</div>` +
+      (lines.length ? `<p style="margin:6px 0 0;font-weight:700;color:#19a86a">Tiene línea completa en la fila ${lines.join(' y ')}.</p>` : '') +
+      `<div class="miss">${missing.map(i => `<span>${esc(i.name)}</span>`).join('')}</div>`;
+  $('res').innerHTML = `<div class="card"><h3>Cartón ${size}×${size} nº ${n}</h3><div class="cg" style="grid-template-columns:repeat(${size},minmax(0,1fr))">${card.map((i, k) => `<div class="cc${hit[k] ? ' hit' : ''}">${wrap(i)}<small>${esc(i.name)}</small></div>`).join('')}</div></div><div>${verdict}</div>`;
+}
+$('form').onsubmit = e => { e.preventDefault(); check(); };
+
+/* ---- inicio ---- */
+fillDrum(); renderBoard(); show(st.drawn[st.drawn.length - 1], false); check();
+}
+</script>
+</body>
+</html>
